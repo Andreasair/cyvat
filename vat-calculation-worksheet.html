@@ -1,5 +1,16 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cyprus VAT setup</title><link rel="stylesheet" href="styles.css"></head><body>
-<main><header><span>CYPRUS · VAT</span><h1>VAT worksheet setup</h1><p>Connect the nine existing tax codes to the Cyprus worksheet. No changes are made until you explicitly select an action.</p></header>
-<section><label>Business<select id="business"><option value="">Loading…</option></select></label><button id="refresh" disabled>Check tax codes</button><button id="install" disabled>Install report</button><p id="status" role="status"></p></section>
-<section id="setupOutput"></section><p class="note">Use a backup or test company first. Installation adds a Reports button; existing VAT rates and transaction data are not changed by category linking.</p>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cyprus VAT Calculation Worksheet</title><link rel="stylesheet" href="styles.css"></head><body><main>
+<header><span>CYPRUS · VAT</span><h1>VAT Calculation Worksheet</h1><p>Draft tax return · review and reconcile before submission to TFA.</p></header>
+<form id="reportControls"><div class="controls">
+<label>Period<select id="mode"><option value="quarter">Quarter ending</option><option value="custom">Custom dates</option></select></label>
+<label class="quarter">Year<input id="year" type="number" min="1900" max="9999" required></label>
+<label class="quarter">End month<select id="month"></select></label>
+<label class="custom" hidden>From<input type="date" id="from"></label><label class="custom" hidden>To<input type="date" id="to"></label>
+<label>Accounting basis<select id="basis"><option value="0">Accrual</option><option value="1">Cash (only if authorized)</option></select></label>
+<button type="submit">Generate worksheet</button></div></form>
+<p id="status" role="status"></p>
+<section id="review" hidden><h2>Review input VAT and scope</h2><label>Non-deductible VAT to remove from Box 4 (€)<input id="disallowed" type="number" min="0" step="0.01" value="0"></label>
+<label class="check"><input id="outsideSales" type="checkbox"> OUT-SCOPE-0% sales are eligible Box 10 supplies.</label>
+<label class="check"><input id="outsidePurchases" type="checkbox"> OUT-SCOPE-0% purchases are valid business inputs for Box 7.</label>
+<label class="check"><input id="reconciled" type="checkbox"> I reconciled the tax summary and ledger, checked omitted/un-coded transactions, currency (EUR), deduction rights and tax points.</label></section>
+<div id="reportOutput"></div>
 </main><script src="tax-codes.js"></script><script src="reports.js"></script><script src="app.js"></script></body></html>
