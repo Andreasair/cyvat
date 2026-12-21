@@ -1,5 +1,336 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cyprus VAT setup</title><link rel="stylesheet" href="styles.css"></head><body>
-<main><header><span>CYPRUS · VAT</span><h1>VAT worksheet setup</h1><p>Connect the nine existing tax codes to the Cyprus worksheet. No changes are made until you explicitly select an action.</p></header>
-<section><label>Business<select id="business"><option value="">Loading…</option></select></label><button id="refresh" disabled>Check tax codes</button><button id="install" disabled>Install report</button><p id="status" role="status"></p></section>
-<section id="setupOutput"></section><p class="note">Use a backup or test company first. Installation adds a Reports button; existing VAT rates and transaction data are not changed by category linking.</p>
-</main><script src="tax-codes.js"></script><script src="reports.js"></script><script src="app.js"></script></body></html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cyprus VAT Calculation Worksheet</title><style>:root{color-scheme:light;--ink:#17243a;--navy:#203954;--border:#dce4ec;--muted:#52647a}*{box-sizing:border-box}body{margin:0;background:#f4f7fa;color:var(--ink);font:15px/1.5 system-ui,sans-serif}main{max-width:1080px;padding:24px;margin:auto}header{margin-bottom:20px}header span{font-size:12px;letter-spacing:.13em;font-weight:700;color:#34635c}h1{font-size:30px;margin:6px 0}h2{font-size:19px;margin:0 0 12px}p{margin:8px 0;color:var(--muted)}section,form,#reportOutput:not(:empty){background:white;border:1px solid var(--border);border-radius:12px;padding:20px;margin:14px 0}.controls{display:flex;flex-wrap:wrap;gap:12px;align-items:end}label{display:inline-flex;flex-direction:column;gap:5px;font-weight:600;margin:0 10px 8px 0}label.check{display:flex;flex-direction:row;align-items:flex-start;font-weight:400;gap:8px}input,select,button{font:inherit;padding:9px 12px;border:1px solid #bac8d7;border-radius:6px;background:white;color:var(--ink)}input[type=checkbox]{margin-top:5px}button{background:var(--navy);color:white;cursor:pointer;border-color:var(--navy)}button:disabled{opacity:.45;cursor:not-allowed}.note{font-size:13px}.error{color:#a12727}.ok{color:#24654a}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--border);vertical-align:top}th{color:var(--muted);font-size:13px}.num{text-align:right;white-space:nowrap}tr.total{font-weight:700;background:#eaf1f5}a{color:#1d567b}.scroll{overflow-x:auto}[hidden]{display:none!important}.report-actions{display:flex;gap:8px;flex-wrap:wrap;margin:15px 0}@media print{body{background:white}main{padding:0}form,#review,.report-actions,#status,header{display:none!important}#reportOutput{border:0!important;padding:0!important}table{font-size:11px}}
+
+.banner{border-left:4px solid #34635c}.actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center}#setupStatus{white-space:pre-wrap} .install-url{width:100%;margin-top:8px;max-width:620px} .connected{color:#24654a;font-weight:600}
+</style></head><body><main>
+<header><span>CYPRUS · VAT</span><h1>VAT Calculation Worksheet</h1><p>Draft tax return · review and reconcile before submission to TFA.</p></header>
+<section id="standalone" class="banner" hidden><h2>Install in Manager.io</h2><p>This extension is hosted on GitHub Pages but uses the active Manager business through its iframe API. It does not retrieve any business data when opened directly.</p><ol><li>Open your test business in Manager.io.</li><li>Settings → Extensions → New Extension.</li><li>Name: Cyprus VAT Calculation Worksheet. Select an external/URL source if offered.</li><li>Paste the URL below into Endpoint. Select Reports as Placement and save.</li><li>Open the Reports tab, select the extension, link tax codes and generate the worksheet.</li></ol><input class="install-url" id="installUrl" readonly value="https://andreasair.github.io/cyvat/"><button id="copyUrl" type="button">Copy URL</button><p id="copyStatus"></p></section>
+<div id="inside" hidden>
+<section><h2 id="connection">Manager connection</h2><p id="setupStatus" role="status">Check the current business before configuring tax codes.</p><div class="actions"><button id="checkSetup" type="button">Check nine tax codes</button></div><div id="setupTable"></div><p class="note">Changes apply only to the currently open Manager business. Back up or use a test company first. No tax code changes occur automatically.</p></section>
+<form id="reportControls"><div class="controls">
+<label>Period<select id="mode"><option value="quarter">Quarter ending</option><option value="custom">Custom dates</option></select></label>
+<label class="quarter">Year<input id="year" type="number" min="1900" max="9999" required></label>
+<label class="quarter">End month<select id="month"></select></label>
+<label class="custom" hidden>From<input type="date" id="from"></label><label class="custom" hidden>To<input type="date" id="to"></label>
+<label>Accounting basis<select id="basis"><option value="0">Accrual</option><option value="1">Cash (only if authorized)</option></select></label>
+<button type="submit">Generate worksheet</button></div></form>
+<p id="status" role="status"></p>
+<section id="review" hidden><h2>Review input VAT and scope</h2><label>Non-deductible VAT to remove from Box 4 (€)<input id="disallowed" type="number" min="0" step="0.01" value="0"></label>
+<label class="check"><input id="outsideSales" type="checkbox"> OUT-SCOPE-0% sales are eligible Box 10 supplies.</label>
+<label class="check"><input id="outsidePurchases" type="checkbox"> OUT-SCOPE-0% purchases are valid business inputs for Box 7.</label>
+<label class="check"><input id="reconciled" type="checkbox"> I reconciled the tax summary and ledger, checked omitted/un-coded transactions, currency (EUR), deduction rights and tax points.</label></section>
+<div id="reportOutput"></div></div>
+</main><script>
+// Stable Cyprus-specific category GUIDs (UUIDv5); not upstream legacy category IDs.
+const TAX_CODE_TEMPLATES = [
+  {
+    "Name": "EU Goods Purchase",
+    "TaxRate": 2,
+    "Rate": 19,
+    "Type": 0,
+    "ReverseCharged": true,
+    "ReportingCategory": "1a2fde16-e074-5bb0-b9be-f0163826c871",
+    "TaxAmountReportingCategory": "451fa95e-db5b-5af8-8e96-0ff2216ff6e4",
+    "TaxAmountReversedReportingCategory": "3d50459d-fe6b-5ab2-9bfa-7214d3aeb3db"
+  },
+  {
+    "Name": "EU Goods Sales",
+    "TaxRate": 0,
+    "Rate": 0,
+    "Type": 0,
+    "ReverseCharged": false,
+    "ReportingCategory": "4a3dfd4b-e155-5317-af5a-677582e7f415"
+  },
+  {
+    "Name": "EU Services Purchase",
+    "TaxRate": 2,
+    "Rate": 19,
+    "Type": 0,
+    "ReverseCharged": true,
+    "ReportingCategory": "cf480fde-e0b1-5f0f-a8fa-1e88b0ad895a",
+    "TaxAmountReportingCategory": "b9ee8e92-d385-50a3-8498-ffd15d54345f",
+    "TaxAmountReversedReportingCategory": "c62414e3-da7e-5058-b124-101a0216ed93"
+  },
+  {
+    "Name": "EU Services Sales",
+    "TaxRate": 0,
+    "Rate": 0,
+    "Type": 0,
+    "ReverseCharged": false,
+    "ReportingCategory": "93da394f-2ae7-57ae-b9de-95ecb14f16df"
+  },
+  {
+    "Name": "OUT-SCOPE-0%",
+    "TaxRate": 0,
+    "Rate": 0,
+    "Type": 0,
+    "ReverseCharged": false,
+    "ReportingCategory": "ce5b898a-0938-56cb-b170-296f216f3063"
+  },
+  {
+    "Name": "VAT 0%",
+    "TaxRate": 0,
+    "Rate": 0,
+    "Type": 0,
+    "ReverseCharged": false,
+    "ReportingCategory": "01dbc1f1-347a-564d-8f36-8620923ac8e1"
+  },
+  {
+    "Name": "VAT 19%",
+    "TaxRate": 2,
+    "Rate": 19,
+    "Type": 0,
+    "ReverseCharged": false,
+    "ReportingCategory": "8e80287e-35f9-5798-acec-eeff59c65733",
+    "TaxAmountReportingCategory": "a0c0fadc-4ad6-5c1c-aea6-e05145eebf41"
+  },
+  {
+    "Name": "VAT 5%",
+    "TaxRate": 2,
+    "Rate": 5,
+    "Type": 0,
+    "ReverseCharged": false,
+    "ReportingCategory": "7a913eec-86f9-5ba7-9b81-71831e653da2",
+    "TaxAmountReportingCategory": "9b386c7f-3c14-51ed-b46a-a7d7caef9fd9"
+  },
+  {
+    "Name": "VAT 9%",
+    "TaxRate": 2,
+    "Rate": 9,
+    "Type": 0,
+    "ReverseCharged": false,
+    "ReportingCategory": "1b26366d-f222-523e-9fe6-a324e3d2d44e",
+    "TaxAmountReportingCategory": "7df9f090-3b34-574e-8ba9-f0ebd491793c"
+  }
+];
+if(typeof module!=="undefined") module.exports=TAX_CODE_TEMPLATES;
+
+</script><script>
+/* Cyprus VAT figures: Manager's signed GL categories + explicit tax-side markers.
+ * Source contract: PostReportTransformationFigures.cs, upstream commit 8556e79d.
+ */
+const CY_VAT = (() => {
+  const templates = typeof TAX_CODE_TEMPLATES !== 'undefined' ? TAX_CODE_TEMPLATES : require('./tax-codes.js');
+  const SALES='211bb6c2-9ca7-4cda-a099-99bcde19a173', PURCHASES='89c4e9b6-f555-4243-8432-680a1cc97a61', NEG='0b3fe333-755b-42c0-b921-2835e39e50f0';
+  const fields=['ReportingCategory','ReportingCategoryReversed','TaxAmountReportingCategory','TaxAmountReversedReportingCategory'];
+  const lower = s => s[0].toLowerCase()+s.slice(1);
+  const guid = x => String(x||'').toLowerCase();
+  const items=templates.map(t=>{
+    const row={Name:t.Name,Column1:[t.ReportingCategory,SALES,NEG],Column2:[t.ReportingCategory,PURCHASES]};
+    if(t.ReverseCharged){
+      // Original positive VAT posting and opposite negative posting; do not filter by IsSale,
+      // because IsSale has exceptions for purchase tax transactions.
+      row.Column3=[t.TaxAmountReportingCategory];
+      row.Column4=[t.TaxAmountReversedReportingCategory,NEG];
+    }else if(t.Rate){
+      row.Column3=[t.TaxAmountReportingCategory,PURCHASES];
+      row.Column4=[t.TaxAmountReportingCategory,SALES,NEG];
+    }
+    return row;
+  });
+  const report={id:'bdbcd383-7007-4f20-9b4e-9ef7c25260fe',name:'VAT Calculation Worksheet',columns:4,items};
+  const labels={'1':'VAT due on outputs','2':'VAT due on EU goods acquisitions','3':'Total VAT due','4':'Deductible input VAT','5':'VAT payable / refundable','6':'Total outputs excluding VAT','7':'Total inputs excluding VAT','8A':'EU goods supplies','8B':'EU services supplied','9':'Zero-rated outputs (excluding 8A)','10':'Eligible outside-scope outputs','11A':'EU goods acquisitions','11B':'EU services received'};
+  const order=['1','2','3','4','5','6','7','8A','8B','9','10','11A','11B'];
+  function diagnose(t,existing){
+    const same=existing.filter(e=>e.item?.name===t.Name);
+    const aliases=existing.filter(e=>e.item?.name!==t.Name && String(e.item?.name||'').trim().toLowerCase()===t.Name.toLowerCase());
+    const own=fields.map(f=>guid(t[f])).filter(Boolean);
+    const collisions=existing.filter(e=>e.item?.name!==t.Name && [...fields.map(f=>e.item?.[lower(f)]),...(e.item?.components||[]).flatMap(c=>[c.componentTaxAmountReportingCategory,c.componentTaxAmountReversedReportingCategory])].some(v=>own.includes(guid(v))));
+    if(same.length>1||aliases.length||collisions.length)return {state:'blocked',reason:'Duplicate/variant name or category collision'};
+    if(!same.length)return {state:'missing'};
+    const e=same[0],v=e.item;
+    if(Number(v.taxRate??0)!==t.TaxRate||Number(v.rate??0)!==t.Rate||Boolean(v.reverseCharged)!==t.ReverseCharged||Number(v.type??0)!==0||(v.components||[]).length)
+      return {state:'blocked',reason:'Rate, rate type or reverse-charge setting differs; review manually',existing:e};
+    return {state:fields.every(f=>guid(v[lower(f)])===guid(t[f]))?'ok':'update',existing:e};
+  }
+  function parse(data){
+    if(!Array.isArray(data?.rows)||data.rows.length!==items.length)throw Error('Unexpected figures response / number of rows');
+    return items.map((item,i)=>{
+      const row=data.rows[i];
+      if(row.name!==item.Name||!Array.isArray(row.cells)||row.cells.length!==4)throw Error('Unexpected API row: '+item.Name);
+      const values=[1,2,3,4].map((j)=>{
+        if(!item['Column'+j])return 0;
+        const n=row.cells[j-1]?.number;
+        if(typeof n!=='number'||!Number.isFinite(n))throw Error('Missing numeric API cell: '+item.Name+' #'+j);
+        return n;
+      });
+      return {name:item.Name,sales:values[0],purchases:values[1],input:values[2],output:values[3],links:row.cells.map(c=>c?.drillDownUrl||'')};
+    });
+  }
+  const round=(n,d=2)=>{const a=Math.abs(n)*10**d;return Math.sign(n)*Math.round(a+1e-8)/10**d;};
+  function calculate(rows,{disallowed=0,outsideSales=false,outsidePurchases=false}={}){
+    const m=Object.fromEntries(rows.map(r=>[r.name,r]));
+    const b=Object.fromEntries(order.map(k=>[k,0])), errors=[], warnings=[];
+    if(rows.length!==templates.length||templates.some(t=>!m[t.Name])||rows.some(r=>['sales','purchases','input','output'].some(k=>!Number.isFinite(r[k]))))throw Error('Incomplete or invalid figures');
+    for(const t of templates){
+      const r=m[t.Name];
+      if(t.ReverseCharged){
+        if(Math.abs(r.sales)>0.005)errors.push(t.Name+': sales recorded with a purchase-only code.');
+        if(Math.abs(r.input-r.output)>0.011)errors.push(t.Name+': reverse-charge VAT postings do not balance.');
+        const goods=t.Name==='EU Goods Purchase';
+        b[goods?'2':'1']+=r.output;b['4']+=r.input;b['7']+=r.purchases;
+        b[goods?'11A':'11B']+=r.purchases;
+        if(!goods)b['6']+=r.purchases;
+      }else if(t.Name==='EU Goods Sales'||t.Name==='EU Services Sales'){
+        if(Math.abs(r.purchases)>0.005)errors.push(t.Name+': purchases recorded with a sales-only code.');
+        b['6']+=r.sales;b[t.Name==='EU Goods Sales'?'8A':'8B']+=r.sales;
+      }else if(t.Name==='OUT-SCOPE-0%'){
+        if(Math.abs(r.sales)>0.005&&!outsideSales)errors.push('Confirm OUT-SCOPE sales qualify for box 10 (otherwise recode/reconcile).');
+        if(Math.abs(r.purchases)>0.005&&!outsidePurchases)errors.push('Confirm OUT-SCOPE purchases are reportable business inputs (otherwise recode/reconcile).');
+        if(outsideSales){b['6']+=r.sales;b['10']+=r.sales;}
+        if(outsidePurchases)b['7']+=r.purchases;
+      }else{
+        b['1']+=r.output;b['4']+=r.input;b['6']+=r.sales;b['7']+=r.purchases;
+        if(t.Name==='VAT 0%')b['9']+=r.sales;
+      }
+    }
+    const grossInput=round(b['4']);
+    if(!Number.isFinite(disallowed)||disallowed<0||disallowed>Math.max(0,grossInput))errors.push('Non-deductible VAT must be between zero and positive gross input VAT; review negative adjustments separately.');
+    else b['4']-=disallowed;
+    b['1']=round(b['1']);b['2']=round(b['2']);b['4']=round(b['4']);
+    b['3']=round(b['1']+b['2']);b['5']=round(b['3']-b['4']);
+    for(const k of order.slice(5))if(b[k]<0)errors.push('Box '+k+' is negative; review credit notes/corrections before filing.');
+    const raw={...b};
+    for(const k of order.slice(5))b[k]=round(b[k],0);
+    for(const [total,parts] of [['6',['8A','8B','9','10','11B']],['7',['11A','11B']]]){
+      const sum=parts.reduce((s,k)=>s+b[k],0);
+      if(b[total]<sum)errors.push('Box '+total+' is less than included boxes after rounding; reconcile manually.');
+    }
+    if(disallowed)warnings.push('Box 4 adjustment is worksheet-only; reconcile the ledger separately.');
+    return {boxes:b,raw,grossInput,errors,warnings};
+  }
+  function period(year,endMonth){ // endMonth 1..12, quarter ending in that month
+    if(!Number.isInteger(year)||year<1900||year>9999||!Number.isInteger(endMonth)||endMonth<1||endMonth>12)throw Error('Invalid period');
+    const fmt=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+    return {from:fmt(new Date(year,endMonth-3,1)),to:fmt(new Date(year,endMonth,0))};
+  }
+  return {templates,fields,lower,report,labels,order,diagnose,parse,calculate,period,round};
+})();
+const REPORTS=[CY_VAT.report];
+if(typeof module!=='undefined')module.exports=CY_VAT;
+
+</script><script>
+'use strict';
+const $=id=>document.getElementById(id);
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const status=(s,error=false)=>{$('status').textContent=s;$('status').className=error?'error':'';};
+let managerOrigin=null;
+function bridge(type,extra={}){
+  return new Promise((resolve,reject)=>{
+    if(window.parent===window)return reject(Error('Open the installed report inside Manager Reports.'));
+    const requestId=crypto.randomUUID();
+    let timeout;
+    const cleanup=()=>{clearTimeout(timeout);window.removeEventListener('message',onMessage);};
+    const onMessage=e=>{
+      if((managerOrigin&&e.origin!==managerOrigin)||e.source!==window.parent||e.data?.requestId!==requestId||e.data.type!==(type==='api-request'?'api-response':'page-response'))return;
+      if(!managerOrigin&&/^https?:\/\//.test(e.origin))managerOrigin=e.origin;cleanup();resolve(e.data);
+    };
+    window.addEventListener('message',onMessage);
+    timeout=setTimeout(()=>{cleanup();reject(Error('Manager proxy timeout; verify the installed version and permissions.'));},type==='page-request'?2000:20000);
+    window.parent.postMessage({type,requestId,...extra},managerOrigin||'*');
+  });
+}
+async function request(path,method='GET',params={},body){
+ const query=new URLSearchParams(Object.entries(params).filter(([,v])=>v!==undefined&&v!==null));
+ const r=await bridge('api-request',{path:path+(query.size?'?'+query.toString():''),method,body});
+ if(!(r.status>=200&&r.status<300))throw Error('Manager API '+r.status+': '+(r.error||'request failed'));
+ return r.body;
+}
+async function batch(path,params,proxied=false){
+  const all=[];let skip=0;
+  while(skip<100000){
+    const r=await request(path,'GET',{...params,skip,pageSize:100},undefined,proxied);
+    if(!Array.isArray(r?.items)||r.items.some(e=>!e.key||!e.item))throw Error('Unexpected batch response: '+path);
+    all.push(...r.items);if(r.items.length<100)return all;skip+=r.items.length;
+  }
+  throw Error('Too many records; review pagination.');
+}
+function checkCodes(existing){return CY_VAT.templates.map(t=>({t,...CY_VAT.diagnose(t,existing)}));}
+const embedded=window.parent!==window;
+$('standalone').hidden=embedded;$('inside').hidden=!embedded;
+$('copyUrl').onclick=async()=>{try{await navigator.clipboard.writeText($('installUrl').value);$('copyStatus').textContent='Copied.';}catch{$('installUrl').select();$('copyStatus').textContent='Press Ctrl+C to copy.';}};
+let setupBusy=false;
+const setupStatus=(s,error=false)=>{$('setupStatus').textContent=s;$('setupStatus').className=error?'error':'';};
+async function setupLoad(){
+  if(setupBusy)return;
+  setupBusy=true;$('checkSetup').disabled=true;$('setupTable').textContent='Loading…';
+  try{
+    const codes=await batch('/api4/tax-code-batch',{},true);
+    const checks=checkCodes(codes);
+    $('connection').textContent='Connected to Manager';$('connection').className='connected';
+    $('setupTable').innerHTML='<div class="scroll"><table><thead><tr><th>Tax code</th><th>Rate</th><th>Status</th><th>Action</th></tr></thead><tbody>'+checks.map((c,i)=>'<tr><td>'+esc(c.t.Name)+'</td><td>'+c.t.Rate+'%'+(c.t.ReverseCharged?' RC':'')+'</td><td>'+esc(c.state+(c.reason?' — '+c.reason:''))+'</td><td>'+(['missing','update'].includes(c.state)?'<button type="button" data-idx="'+i+'">'+(c.state==='missing'?'Create':'Link categories')+'</button>':'—')+'</td></tr>').join('')+'</tbody></table></div>';
+    const other=codes.filter(e=>!CY_VAT.templates.some(t=>t.Name===e.item.name));
+    if(other.length)$('setupTable').insertAdjacentHTML('beforeend','<p class="error">Unmapped codes: '+other.map(e=>esc(e.item.name)).join(', ')+'. Reconcile before filing.</p>');
+    for(const b of $('setupTable').querySelectorAll('button[data-idx]'))b.onclick=async()=>{
+      if(setupBusy)return;
+      const t=checks[+b.dataset.idx].t;
+      if(!confirm('Apply '+t.Name+' to the CURRENT Manager business? Use a backup or test company. Existing reporting mappings may be replaced.'))return;
+      setupBusy=true;$('checkSetup').disabled=true;for(const x of $('setupTable').querySelectorAll('button'))x.disabled=true;
+      $('reportControls').dispatchEvent(new Event('change'));
+      try{
+        const latest=await batch('/api4/tax-code-batch',{},true),d=CY_VAT.diagnose(t,latest);
+        if(d.state==='missing')await request('/api4/tax-code','POST',{}, {Value:t});
+        else if(d.state==='update'){
+          const updated={...d.existing.item};for(const f of CY_VAT.fields)updated[CY_VAT.lower(f)]=t[f]||null;
+          await request('/api4/tax-code','PUT',{}, {Key:d.existing.key,Value:updated});
+        }else if(d.state!=='ok')throw Error('Configuration changed; review again.');
+        setupBusy=false;await setupLoad();
+      }catch(e){setupStatus(e.message,true);setupBusy=false;$('checkSetup').disabled=false;}
+    };
+    setupStatus(checks.every(c=>c.state==='ok')?'All nine tax codes linked. Generate the worksheet below.':'Resolve missing or unlinked codes before generating.');
+  }catch(e){setupStatus(e.message,true);$('setupTable').textContent='';}
+  finally{setupBusy=false;$('checkSetup').disabled=false;}
+}
+$('checkSetup').onclick=setupLoad;
+if($('reportControls')){
+  const form=$('reportControls'),out=$('reportOutput'),review=$('review');let snapshot=null;
+  const now=new Date(),prev=new Date(now.getFullYear(),now.getMonth(),0);
+  $('year').value=prev.getFullYear();
+  $('month').innerHTML=Array.from({length:12},(_,i)=>'<option value="'+(i+1)+'">'+new Date(2026,i,1).toLocaleString('en',{month:'long'})+'</option>').join('');
+  $('month').value=prev.getMonth()+1;
+  const defaultPeriod=CY_VAT.period(prev.getFullYear(),prev.getMonth()+1);
+  $('from').value=defaultPeriod.from;$('to').value=defaultPeriod.to;
+  function reset(){snapshot=null;out.textContent='';review.hidden=true;$('reconciled').checked=false;}
+  form.onchange=()=>{const custom=$('mode').value==='custom';for(const el of form.querySelectorAll('.quarter'))el.hidden=custom;for(const el of form.querySelectorAll('.custom'))el.hidden=!custom;reset();};
+  function download(name,csv){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
+  function render(){
+    if(!snapshot)return;
+    const {rows,period,basis,extra,business}=snapshot;
+    const r=CY_VAT.calculate(rows,{disallowed:$('disallowed').valueAsNumber,outsideSales:$('outsideSales').checked,outsidePurchases:$('outsidePurchases').checked});
+    const money=(n,d=2)=>n.toLocaleString('en-IE',{minimumFractionDigits:d,maximumFractionDigits:d});
+    const amount=(row,i,k)=>{const u=row.links[i];return managerOrigin&&u&&/^\/(?![\/\\])/.test(u)?'<a target="_blank" rel="noopener" href="'+esc(managerOrigin+u)+'">'+money(row[k])+'</a>':money(row[k]);};
+    const blocked=r.errors.length||!$('reconciled').checked;
+    out.innerHTML='<h2>Draft VAT return — '+esc(business)+'</h2><p>'+esc(period.from)+' → '+esc(period.to)+' · '+(basis===0?'Accrual':'Cash')+' · EUR assumed</p>'+
+      '<p>Gross input VAT before adjustments: €'+money(r.grossInput)+'</p>'+
+      (extra.length?'<p class="error">Unmapped codes: '+extra.map(esc).join(', ')+'</p>':'')+
+      r.errors.map(s=>'<p class="error">'+esc(s)+'</p>').join('')+r.warnings.map(s=>'<p>'+esc(s)+'</p>').join('')+
+      '<table><thead><tr><th>Box</th><th>Description</th><th class="num">EUR (unrounded net values)</th><th class="num">TFA amount</th></tr></thead><tbody>'+
+      CY_VAT.order.map(k=>'<tr class="'+(['3','5'].includes(k)?'total':'')+'"><td>'+k+'</td><td>'+esc(CY_VAT.labels[k])+'</td><td class="num">'+money(r.raw[k])+'</td><td class="num">'+money(r.boxes[k],CY_VAT.order.indexOf(k)<5?2:0)+'</td></tr>').join('')+
+      '</tbody></table><div class="report-actions"><button id="print" '+(blocked?'disabled':'')+'>Print reviewed draft</button><button id="csv" '+(blocked?'disabled':'')+'>Download CSV</button></div><h2>Tax code reconciliation</h2><div class="scroll"><table><thead><tr><th>Code</th><th class="num">Net sales</th><th class="num">Net purchases</th><th class="num">Input VAT</th><th class="num">Output VAT</th></tr></thead><tbody>'+
+      rows.map(row=>'<tr><td>'+esc(row.name)+'</td>'+['sales','purchases','input','output'].map((k,i)=>'<td class="num">'+amount(row,i,k)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+    $('print').onclick=()=>window.print();
+    $('csv').onclick=()=>download('CY-VAT-'+period.from+'-'+period.to+'.csv','Box,Description,Amount EUR\r\n'+CY_VAT.order.map(k=>k+',"'+CY_VAT.labels[k]+'",'+r.boxes[k].toFixed(CY_VAT.order.indexOf(k)<5?2:0)).join('\r\n'));
+  }
+  review.oninput=e=>{if(e.target.id!=='reconciled')$('reconciled').checked=false;render();};
+  form.onsubmit=async e=>{
+    e.preventDefault();if(setupBusy){status('Wait until tax code setup finishes.',true);return;}reset();let period;
+    const controls=[...form.elements];controls.forEach(x=>x.disabled=true);$('checkSetup').disabled=true;setupBusy=true;
+    try{
+      period=$('mode').value==='custom'?{from:$('from').value,to:$('to').value}:CY_VAT.period(+$('year').value,+$('month').value);
+      if(!period.from||!period.to||period.from>period.to)throw Error('Invalid date range.');
+      const basis=+$('basis').value;
+      status('Checking tax codes and reading Manager figures…');
+      const codes=await batch('/api4/tax-code-batch',{},true);
+      const bad=checkCodes(codes).filter(c=>c.state!=='ok');
+      if(bad.length)throw Error('Configure tax codes first: '+bad.map(c=>c.t.Name+' ('+c.state+')').join(', '));
+      const data=await request('/api4/report-transformation-figures','POST',{}, {FromDate:period.from,ToDate:period.to,AccountingMethod:basis,Columns:CY_VAT.report.columns,Items:CY_VAT.report.items},true);
+      let business='Current Manager business';
+      try{const p=await bridge('page-request');business=p?.body?.query?.business||business;}catch{}
+      snapshot={rows:CY_VAT.parse(data),period,basis,business,extra:codes.filter(e=>!CY_VAT.templates.some(t=>t.Name===e.item.name)).map(e=>e.item.name)};
+      $('disallowed').value=0;$('outsideSales').checked=$('outsidePurchases').checked=false;
+      review.hidden=false;status('Figures retrieved. Reconcile and review before exporting.');$('connection').textContent='Connected to Manager';$('connection').className='connected';render();
+    }catch(err){reset();status(err.message,true);}
+    finally{controls.forEach(x=>x.disabled=false);$('checkSetup').disabled=false;setupBusy=false;}
+  };
+}
+
+</script></body></html>
