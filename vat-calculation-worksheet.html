@@ -1,0 +1,5 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cyprus VAT setup</title><link rel="stylesheet" href="styles.css"></head><body>
+<main><header><span>CYPRUS · VAT</span><h1>VAT worksheet setup</h1><p>Connect the nine existing tax codes to the Cyprus worksheet. No changes are made until you explicitly select an action.</p></header>
+<section><label>Business<select id="business"><option value="">Loading…</option></select></label><button id="refresh" disabled>Check tax codes</button><button id="install" disabled>Install report</button><p id="status" role="status"></p></section>
+<section id="setupOutput"></section><p class="note">Use a backup or test company first. Installation adds a Reports button; existing VAT rates and transaction data are not changed by category linking.</p>
+</main><script src="tax-codes.js"></script><script src="reports.js"></script><script src="app.js"></script></body></html>
