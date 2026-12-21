@@ -46,8 +46,17 @@
   .return-sheet .return-title{padding:18px 10px}
   .return-sheet tr{break-inside:avoid}
 }
+
+/* v1.4: keep configuration and tax adjustments out of the default report view. */
+.compact-options{margin:8px 0;color:var(--muted);font-size:13px}
+.compact-options summary{display:list-item;cursor:pointer;width:max-content;font-weight:600;color:var(--navy);padding:4px 0}
+.compact-options[open] .options-content{background:white;border:1px solid var(--border);border-radius:8px;padding:14px 16px;margin:6px 0 12px}
+#status:empty,.review-messages:empty{display:none}
+#reportOutput:not(:empty){padding:16px}
+.report-actions{margin:0 0 14px}
+@media print{.compact-options,.review-messages{display:none!important}}
 </style></head><body><main>
-<header><span>CYPRUS · VAT · v1.3</span><h1>VAT Calculation Worksheet</h1><p>Draft tax return · review and reconcile before submission to TFA.</p></header>
+<header><span>CYPRUS · VAT · v1.4</span><h1>VAT Calculation Worksheet</h1></header>
 <section id="standalone" class="banner" hidden><h2>Install in Manager.io</h2><p>This extension is hosted on GitHub Pages but uses the active Manager business through its iframe API. It does not retrieve any business data when opened directly.</p><ol><li>Open your test business in Manager.io.</li><li>Settings → Extensions → New Extension.</li><li>Name: Cyprus VAT Calculation Worksheet. Select an external/URL source if offered.</li><li>Paste the URL below into Endpoint. Select Reports as Placement and save.</li><li>Open the Reports tab, select the extension, link tax codes and generate the worksheet.</li></ol><input class="install-url" id="installUrl" readonly value="https://andreasair.github.io/cyvat/"><button id="copyUrl" type="button">Copy URL</button><p id="copyStatus"></p></section>
 <div id="inside" hidden>
 <form id="reportControls"><div class="controls">
@@ -58,13 +67,13 @@
 <label class="period-custom" hidden>From date<input type="date" id="from"></label><label class="period-custom" hidden>To date<input type="date" id="to"></label>
 <label>Accounting basis<select id="basis"><option value="0">Accrual</option><option value="1">Cash (only if authorized)</option></select></label>
 <button type="submit">Generate</button></div></form>
-<section><h2 id="connection">Manager connection</h2><p id="setupStatus" role="status">Check the current business before configuring tax codes.</p><div class="actions"><button id="checkSetup" type="button">Check nine tax codes</button><button type="button" id="copyDiagnostics" disabled>Copy tax-code diagnostics</button></div><div id="setupTable"></div><p class="note">Changes apply only to the currently open Manager business. Back up or use a test company first. No tax code changes occur automatically.</p></section>
+<details class="compact-options" id="setupPanel"><summary>Tax code settings</summary><div class="options-content"><p id="connection">Manager connection</p><p id="setupStatus" role="status">Check the current business before configuring tax codes.</p><div class="actions"><button id="checkSetup" type="button">Check nine tax codes</button><button type="button" id="copyDiagnostics" disabled>Copy tax-code diagnostics</button></div><div id="setupTable"></div><p class="note">Changes apply only to the currently open Manager business. Back up or use a test company first. No tax code changes occur automatically.</p></div></details>
 
 <p id="status" role="status"></p>
-<section id="review" hidden><h2>Review input VAT and scope</h2><label>Non-deductible VAT to remove from Box 4 (€)<input id="disallowed" type="number" min="0" step="0.01" value="0"></label>
+<details id="review" class="compact-options" hidden><summary>VAT adjustments</summary><div class="options-content"><label>Non-deductible VAT to remove from Box 4 (€)<input id="disallowed" type="number" min="0" step="0.01" value="0"></label>
 <label class="check"><input id="outsideSales" type="checkbox"> OUT-SCOPE-0% sales are eligible Box 10 supplies.</label>
 <label class="check"><input id="outsidePurchases" type="checkbox"> OUT-SCOPE-0% purchases are valid business inputs for Box 7.</label>
-<label class="check"><input id="reconciled" type="checkbox"> I reconciled the tax summary and ledger, checked omitted/un-coded transactions, currency (EUR), deduction rights and tax points.</label></section>
+</div></details>
 <div id="reportOutput"></div></div>
 </main><script>
 // Stable Cyprus-specific category GUIDs (UUIDv5); not upstream legacy category IDs.
@@ -373,7 +382,7 @@ if($('reportControls')){
   $('month').value=prev.getFullYear()===completedQuarter.getFullYear()?prev.getMonth()+1:12;
   const defaultPeriod=CY_VAT.period(prev.getFullYear(),prev.getMonth()+1);
   $('from').value=defaultPeriod.from;$('to').value=defaultPeriod.to;
-  function reset(){snapshot=null;out.textContent='';review.hidden=true;$('reconciled').checked=false;}
+  function reset(){snapshot=null;out.textContent='';review.hidden=true;review.open=false;status('');}
   function syncPeriodControls(){
     const mode=$('mode').value;
     for(const [cls,show] of [['period-quarter',mode==='quarter'],['period-month',mode==='month'],['period-year',mode!=='custom'],['period-custom',mode==='custom']]){
@@ -433,7 +442,8 @@ if($('reportControls')){
     const r=CY_VAT.calculate(rows,{disallowed:$('disallowed').valueAsNumber,outsideSales:$('outsideSales').checked,outsidePurchases:$('outsidePurchases').checked});
     const money=(n,d=2)=>n.toLocaleString('en-IE',{minimumFractionDigits:d,maximumFractionDigits:d});
     const amount=(row,i,k)=>{const u=row.links[i];return managerOrigin&&u&&/^\/(?![\/\\])/.test(u)?'<a target="_blank" rel="noopener" href="'+esc(managerOrigin+u)+'">'+money(row[k])+'</a>':money(row[k]);};
-    const blocked=r.errors.length||!$('reconciled').checked;
+    const blocked=r.errors.length>0;
+    if(r.errors.some(s=>s.includes('OUT-SCOPE')||s.includes('Non-deductible VAT')))review.open=true;
     const accountingAmount=n=>n===0?'—':(n<0?'('+money(Math.abs(n))+')':money(n));
     const formatDate=d=>d.split('-').reverse().join('/');
     const worksheet='<div class="return-sheet" lang="el"><h2 class="return-title">Φόρος Προστιθέμενης Αξίας Δήλωση</h2>'+
@@ -443,7 +453,7 @@ if($('reportControls')){
       '</tbody></table><p class="sheet-note">Τα ποσά στα κουτιά 6–11Β είναι στρογγυλοποιημένα στο πλησιέστερο ευρώ. Το ποσό του κουτιού 4 αφαιρείται από το κουτί 3 για τον υπολογισμό του κουτιού 5.</p></div>';
     const actions='<div class="report-actions"><button type="button" id="print" '+(blocked?'disabled':'')+'>Print</button><button type="button" id="pdf" '+(blocked?'disabled':'')+'>Save PDF</button><button type="button" id="csv" '+(blocked?'disabled':'')+'>Download CSV</button><button type="button" id="excel" '+(blocked?'disabled':'')+'>Download Excel</button></div>';
     out.innerHTML=actions+worksheet+
-      '<div class="review-messages"><p class="screen-only">Gross input VAT before adjustments: €'+money(r.grossInput)+'</p>'+
+      '<div class="review-messages">'+
       (extra.length?'<p class="error">Unmapped codes: '+extra.map(esc).join(', ')+'</p>':'')+
       r.errors.map(s=>'<p class="error">'+esc(s)+'</p>').join('')+r.warnings.map(s=>'<p>'+esc(s)+'</p>').join('')+'</div>'+
 
@@ -453,10 +463,10 @@ if($('reportControls')){
       rows.map(row=>'<tr><td>'+esc(row.name)+'</td>'+['sales','purchases','input','output'].map((k,i)=>'<td class="num">'+amount(row,i,k)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div></details>';
     $('print').onclick=()=>{if(!blocked)window.print();};
     $('pdf').onclick=()=>{if(!blocked){status('In the print dialog, select Save as PDF as the destination.');window.print();}};
-    $('excel').onclick=()=>{if(!blocked){try{saveBlob('CY-VAT-'+period.from+'-'+period.to+'.xlsx',exportWorkbook(business,period,basis,r.boxes));}catch(e){status(e.message,true);}}};
-    $('csv').onclick=()=>{if(!blocked)download('CY-VAT-'+period.from+'-'+period.to+'.csv','Box,Description,Amount EUR\r\n'+CY_VAT.order.map(k=>k+',"'+CY_VAT.labels[k]+'",'+r.boxes[k].toFixed(CY_VAT.order.indexOf(k)<5?2:0)).join('\r\n'));};
+    $('excel').onclick=()=>{if(!blocked){try{saveBlob('CY-VAT-DRAFT-'+period.from+'-'+period.to+'.xlsx',exportWorkbook(business,period,basis,r.boxes));}catch(e){status(e.message,true);}}};
+    $('csv').onclick=()=>{if(!blocked)download('CY-VAT-DRAFT-'+period.from+'-'+period.to+'.csv','Box,Description,Amount EUR\r\n'+CY_VAT.order.map(k=>k+',"'+CY_VAT.labels[k]+'",'+r.boxes[k].toFixed(CY_VAT.order.indexOf(k)<5?2:0)).join('\r\n'));};
   }
-  review.oninput=e=>{if(e.target.id!=='reconciled')$('reconciled').checked=false;render();};
+  review.oninput=()=>render();
   form.onsubmit=async e=>{
     e.preventDefault();if(setupBusy){status('Wait until tax code setup finishes.',true);return;}reset();let period;
     const controls=[...form.elements];controls.forEach(x=>x.disabled=true);$('checkSetup').disabled=true;setupBusy=true;
@@ -467,13 +477,13 @@ if($('reportControls')){
       status('Checking tax codes and reading Manager figures…');
       const codes=await batch('/api4/tax-code-batch',{},true);
       const bad=checkCodes(codes).filter(c=>c.state!=='ok');
-      if(bad.length)throw Error('Configure tax codes first: '+bad.map(c=>c.t.Name+' ('+c.state+')').join(', '));
+      if(bad.length){$('setupPanel').open=true;throw Error('Configure tax codes first: '+bad.map(c=>c.t.Name+' ('+c.state+')').join(', '));}
       const data=await request('/api4/report-transformation-figures','POST',{}, {FromDate:period.from,ToDate:period.to,AccountingMethod:basis,Columns:CY_VAT.report.columns,Items:CY_VAT.report.items},true);
       let business='Current Manager business';
       try{const p=await bridge('page-request');business=p?.body?.query?.business||business;}catch{}
       snapshot={rows:CY_VAT.parse(data),period,basis,business,extra:codes.filter(e=>!CY_VAT.templates.some(t=>CY_VAT.normalizeName(t.Name)===CY_VAT.normalizeName(e.item.name))).map(e=>e.item.name)};
       $('disallowed').value=0;$('outsideSales').checked=$('outsidePurchases').checked=false;
-      review.hidden=false;status('Figures retrieved. Reconcile and review before exporting.');$('connection').textContent='Connected to Manager';$('connection').className='connected';render();
+      review.hidden=false;status('');$('connection').textContent='Connected to Manager';$('connection').className='connected';render();
     }catch(err){reset();status(err.message,true);}
     finally{controls.forEach(x=>x.disabled=false);$('checkSetup').disabled=false;setupBusy=false;}
   };
