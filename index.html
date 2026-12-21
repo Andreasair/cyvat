@@ -30,9 +30,6 @@
 .return-sheet .currency-line{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .return-sheet .currency-line span:last-child{text-align:right}
 .return-sheet .sheet-total td{font-weight:700}
-.return-sheet .sheet-note{padding:5px 7px;margin:0;font-size:11px;color:#444;border:1px solid #111;border-top:0}
-.audit-detail{border:1px solid #dce4ec;border-radius:6px;padding:10px;margin-top:12px}
-.audit-detail summary{cursor:pointer;font-weight:650}
 @media(max-width:540px){.return-sheet .vat-sheet-table{font-size:10px}.return-sheet .vat-sheet-table td{padding:4px}.return-sheet .vat-sheet-table .box-col{width:9%}.return-sheet .vat-sheet-table .desc-col{width:60%}.return-sheet .vat-sheet-table .amount-col{width:31%}.return-sheet .return-meta{grid-template-columns:1fr}.return-sheet .return-meta>div{border-right:0!important;border-bottom:1px solid #222!important}.return-sheet .currency-line{gap:2px}}
 @media print{
   @page{size:A4 portrait;margin:10mm}
@@ -55,8 +52,11 @@
 #reportOutput:not(:empty){padding:16px}
 .report-actions{margin:0 0 14px}
 @media print{.compact-options,.review-messages{display:none!important}}
+
+.return-sheet .payable-total{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:2px solid #111;margin-top:12px;padding:12px 7px;font-size:clamp(17px,3vw,24px);font-weight:800;line-height:1.3;font-variant-numeric:tabular-nums;break-inside:avoid}
+.return-sheet .payable-total strong:last-child{white-space:nowrap;text-align:right}
 </style></head><body><main>
-<header><span>CYPRUS · VAT · v1.4</span><h1>VAT Calculation Worksheet</h1></header>
+<header><span>CYPRUS · VAT · v1.5</span><h1>VAT Calculation Worksheet</h1></header>
 <section id="standalone" class="banner" hidden><h2>Install in Manager.io</h2><p>This extension is hosted on GitHub Pages but uses the active Manager business through its iframe API. It does not retrieve any business data when opened directly.</p><ol><li>Open your test business in Manager.io.</li><li>Settings → Extensions → New Extension.</li><li>Name: Cyprus VAT Calculation Worksheet. Select an external/URL source if offered.</li><li>Paste the URL below into Endpoint. Select Reports as Placement and save.</li><li>Open the Reports tab, select the extension, link tax codes and generate the worksheet.</li></ol><input class="install-url" id="installUrl" readonly value="https://andreasair.github.io/cyvat/"><button id="copyUrl" type="button">Copy URL</button><p id="copyStatus"></p></section>
 <div id="inside" hidden>
 <form id="reportControls"><div class="controls">
@@ -76,6 +76,7 @@
 </div></details>
 <div id="reportOutput"></div></div>
 </main><script>
+
 // Stable Cyprus-specific category GUIDs (UUIDv5); not upstream legacy category IDs.
 const TAX_CODE_TEMPLATES = [
   {
@@ -160,7 +161,9 @@ const TAX_CODE_TEMPLATES = [
 ];
 if(typeof module!=="undefined") module.exports=TAX_CODE_TEMPLATES;
 
+
 </script><script>
+
 /* Cyprus VAT figures: Manager's signed GL categories + explicit tax-side markers.
  * Source contract: PostReportTransformationFigures.cs, upstream commit 8556e79d.
  */
@@ -294,7 +297,9 @@ const CY_VAT = (() => {
 const REPORTS=[CY_VAT.report];
 if(typeof module!=='undefined')module.exports=CY_VAT;
 
+
 </script><script>
+
 'use strict';
 const $=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -422,15 +427,15 @@ if($('reportControls')){
       row(3,str('A3','Περίοδος: '+period.from+' – '+period.to+' | '+(basis===0?'Δεδουλευμένη':'Ταμειακή')+' | Προσχέδιο (EUR)',7),20),
       row(4,str('A4','Κουτί',2)+str('B4','Περιγραφή',2)+str('C4','Ποσό',2),22),
       ...CY_VAT.order.map((k,i)=>{const n=i+5;return row(n,str('A'+n,k,3)+str('B'+n,greekVatLabels[k],4)+num('C'+n,boxes[k],['3','5'].includes(k)?6:5),greekVatLabels[k].length>100?36:24);}),
-      row(18,str('A18','Τα κουτιά 6–11Β είναι στρογγυλοποιημένα στο πλησιέστερο ευρώ. Το κουτί 4 αφαιρείται από το κουτί 3.',7),24)
+      row(18,str('A18','Πληρωτέος Φόρος',8)+num('C18',boxes['5'],9),32)
     ].join('');
     const files={
       '[Content_Types].xml':xml+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
       '_rels/.rels':xml+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="'+rel+'/officeDocument" Target="xl/workbook.xml"/></Relationships>',
       'xl/workbook.xml':xml+'<workbook xmlns="'+ns+'" xmlns:r="'+rel+'"><sheets><sheet name="VAT Return" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm.Print_Area" localSheetId="0">\'VAT Return\'!$A$1:$C$18</definedName></definedNames></workbook>',
       'xl/_rels/workbook.xml.rels':xml+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="'+rel+'/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="'+rel+'/styles" Target="styles.xml"/></Relationships>',
-      'xl/worksheets/sheet1.xml':xml+'<worksheet xmlns="'+ns+'"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:C18"/><sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="16"/><cols><col min="1" max="1" width="10" customWidth="1"/><col min="2" max="2" width="92" customWidth="1"/><col min="3" max="3" width="24" customWidth="1"/></cols><sheetData>'+rows+'</sheetData><mergeCells count="4"><mergeCell ref="A1:C1"/><mergeCell ref="A2:C2"/><mergeCell ref="A3:C3"/><mergeCell ref="A18:C18"/></mergeCells><pageMargins left="0.35" right="0.35" top="0.45" bottom="0.45" header="0.15" footer="0.15"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="1"/></worksheet>',
-      'xl/styles.xml':xml+'<styleSheet xmlns="'+ns+'"><numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;€&quot; #,##0.00;(&quot;€&quot; #,##0.00);&quot;€&quot; &quot;—&quot;"/></numFmts><fonts count="3"><font><sz val="10"/><name val="Arial"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="14"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF000000"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyAlignment="1" applyFill="1" applyFont="1" applyBorder="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="1" xfId="0" applyAlignment="1" applyFont="1" applyBorder="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyAlignment="1" applyBorder="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyAlignment="1" applyBorder="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyAlignment="1" applyBorder="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="164" fontId="2" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyAlignment="1" applyBorder="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyAlignment="1" applyBorder="1"><alignment vertical="center" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
+      'xl/worksheets/sheet1.xml':xml+'<worksheet xmlns="'+ns+'"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:C18"/><sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="16"/><cols><col min="1" max="1" width="10" customWidth="1"/><col min="2" max="2" width="92" customWidth="1"/><col min="3" max="3" width="24" customWidth="1"/></cols><sheetData>'+rows+'</sheetData><mergeCells count="4"><mergeCell ref="A1:C1"/><mergeCell ref="A2:C2"/><mergeCell ref="A3:C3"/><mergeCell ref="A18:B18"/></mergeCells><pageMargins left="0.35" right="0.35" top="0.45" bottom="0.45" header="0.15" footer="0.15"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="1"/></worksheet>',
+      'xl/styles.xml':xml+'<styleSheet xmlns="'+ns+'"><numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;€&quot; #,##0.00;(&quot;€&quot; #,##0.00);&quot;€&quot; &quot;—&quot;"/></numFmts><fonts count="4"><font><sz val="10"/><name val="Arial"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="14"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font><font><b/><sz val="16"/><name val="Arial"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF000000"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="10"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyAlignment="1" applyFill="1" applyFont="1" applyBorder="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="1" xfId="0" applyAlignment="1" applyFont="1" applyBorder="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyAlignment="1" applyBorder="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyAlignment="1" applyBorder="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyAlignment="1" applyBorder="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="164" fontId="2" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyAlignment="1" applyBorder="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyAlignment="1" applyBorder="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf><xf numFmtId="164" fontId="3" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
     };
     return zipStore(files);
   }
@@ -441,7 +446,6 @@ if($('reportControls')){
     const {rows,period,basis,extra,business}=snapshot;
     const r=CY_VAT.calculate(rows,{disallowed:$('disallowed').valueAsNumber,outsideSales:$('outsideSales').checked,outsidePurchases:$('outsidePurchases').checked});
     const money=(n,d=2)=>n.toLocaleString('en-IE',{minimumFractionDigits:d,maximumFractionDigits:d});
-    const amount=(row,i,k)=>{const u=row.links[i];return managerOrigin&&u&&/^\/(?![\/\\])/.test(u)?'<a target="_blank" rel="noopener" href="'+esc(managerOrigin+u)+'">'+money(row[k])+'</a>':money(row[k]);};
     const blocked=r.errors.length>0;
     if(r.errors.some(s=>s.includes('OUT-SCOPE')||s.includes('Non-deductible VAT')))review.open=true;
     const accountingAmount=n=>n===0?'—':(n<0?'('+money(Math.abs(n))+')':money(n));
@@ -450,17 +454,12 @@ if($('reportControls')){
       '<div class="return-meta"><div><strong>Εταιρεία:</strong> '+esc(business)+'</div><div><strong>Περίοδος:</strong> '+esc(formatDate(period.from))+' – '+esc(formatDate(period.to))+'</div><div><strong>Λογιστική βάση:</strong> '+(basis===0?'Δεδουλευμένη':'Ταμειακή')+'</div><div><strong>Προσχέδιο</strong> · EUR</div></div>'+
       '<div class="sheet-divider"></div><table class="vat-sheet-table"><colgroup><col class="box-col"><col class="desc-col"><col class="amount-col"></colgroup><thead><tr><th scope="col">Κουτί</th><th scope="col">Περιγραφή</th><th scope="col">Ποσό</th></tr></thead><tbody>'+
       CY_VAT.order.map(k=>'<tr'+(['3','5'].includes(k)?' class="sheet-total"':'')+'><td>'+k+'</td><td>'+esc(greekVatLabels[k])+'</td><td class="amount-cell"><div class="currency-line"><span>€</span><span>'+accountingAmount(r.boxes[k])+'</span></div></td></tr>').join('')+
-      '</tbody></table><p class="sheet-note">Τα ποσά στα κουτιά 6–11Β είναι στρογγυλοποιημένα στο πλησιέστερο ευρώ. Το ποσό του κουτιού 4 αφαιρείται από το κουτί 3 για τον υπολογισμό του κουτιού 5.</p></div>';
+      '</tbody></table><div class="payable-total"><strong>Πληρωτέος Φόρος</strong><strong>€ '+money(r.boxes['5'])+'</strong></div></div>';
     const actions='<div class="report-actions"><button type="button" id="print" '+(blocked?'disabled':'')+'>Print</button><button type="button" id="pdf" '+(blocked?'disabled':'')+'>Save PDF</button><button type="button" id="csv" '+(blocked?'disabled':'')+'>Download CSV</button><button type="button" id="excel" '+(blocked?'disabled':'')+'>Download Excel</button></div>';
     out.innerHTML=actions+worksheet+
       '<div class="review-messages">'+
       (extra.length?'<p class="error">Unmapped codes: '+extra.map(esc).join(', ')+'</p>':'')+
-      r.errors.map(s=>'<p class="error">'+esc(s)+'</p>').join('')+r.warnings.map(s=>'<p>'+esc(s)+'</p>').join('')+'</div>'+
-
-      '<details class="audit-detail"><summary>Unrounded VAT box reconciliation</summary><div class="scroll"><table><thead><tr><th>Box</th><th>Description</th><th class="num">EUR (unrounded net values)</th><th class="num">TFA amount</th></tr></thead><tbody>'+
-      CY_VAT.order.map(k=>'<tr><td>'+k+'</td><td>'+esc(CY_VAT.labels[k])+'</td><td class="num">'+money(r.raw[k])+'</td><td class="num">'+money(r.boxes[k],CY_VAT.order.indexOf(k)<5?2:0)+'</td></tr>').join('')+
-      '</tbody></table></div></details><details class="audit-detail"><summary>Tax code reconciliation</summary><div class="scroll"><table><thead><tr><th>Code</th><th class="num">Net sales</th><th class="num">Net purchases</th><th class="num">Input VAT</th><th class="num">Output VAT</th></tr></thead><tbody>'+
-      rows.map(row=>'<tr><td>'+esc(row.name)+'</td>'+['sales','purchases','input','output'].map((k,i)=>'<td class="num">'+amount(row,i,k)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div></details>';
+      r.errors.map(s=>'<p class="error">'+esc(s)+'</p>').join('')+r.warnings.map(s=>'<p>'+esc(s)+'</p>').join('')+'</div>';
     $('print').onclick=()=>{if(!blocked)window.print();};
     $('pdf').onclick=()=>{if(!blocked){status('In the print dialog, select Save as PDF as the destination.');window.print();}};
     $('excel').onclick=()=>{if(!blocked){try{saveBlob('CY-VAT-DRAFT-'+period.from+'-'+period.to+'.xlsx',exportWorkbook(business,period,basis,r.boxes));}catch(e){status(e.message,true);}}};
@@ -488,5 +487,6 @@ if($('reportControls')){
     finally{controls.forEach(x=>x.disabled=false);$('checkSetup').disabled=false;setupBusy=false;}
   };
 }
+
 
 </script></body></html>
